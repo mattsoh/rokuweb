@@ -64,7 +64,8 @@ settings). The capture devices the server has are listed in the logs at startup.
 | Setting | Example | |
 |---|---|---|
 | `VIDEO_DEVICE` | `/dev/v4l/by-id/usb-<card>-video-index0` | Capture card |
-| `VIDEO_SIZE` / `FRAMERATE` | `1280x720` / `30` | Must be a mode `make devices` lists |
+| `VIDEO_SIZE` / `FRAMERATE` | `1920x1080` / `30` | Must be a mode `make devices` lists; `1280x720` is lighter |
+| `VIDEO_BITRATE` | `6M` | Use about `4M` for 720p |
 | `AUDIO_DEVICE` | `hw:CARD=<card>,DEV=0` | Empty = no audio |
 | `VIDEO_ENCODER` | `h264_v4l2m2m` | Pi 4 hardware; `libx264` elsewhere |
 | `AUTH_PASSWORD` | | Set this before exposing it outside your network |
