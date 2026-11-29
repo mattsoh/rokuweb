@@ -60,7 +60,7 @@ export function decodeXorMappedAddress(value, tid) {
   return { ip: net.isIP(ip) === 6 ? new URL(`http://[${ip}]`).hostname.slice(1, -1) : ip, port };
 }
 
-function encodeXorMappedAddress(ip, port, tid) {
+export function encodeXorMappedAddress(ip, port, tid) {
   ip = ip.replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i, '$1'); // IPv4-mapped IPv6 -> IPv4
   const v4 = net.isIPv4(ip);
   let addr;

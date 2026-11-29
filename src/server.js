@@ -7,12 +7,17 @@ import path from 'node:path';
 
 import { existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
+import os from 'node:os';
 
 import { config } from './config.js';
 import { Roku, RokuError, KEYS } from './roku.js';
 import { Service } from './supervisor.js';
 import { ffmpegArgs } from './capture.js';
 import { createSharedPortServer, fixTcpCandidates, registerIceSession } from './portshare.js';
+import {
+  addPublicCandidate, createPublicIpLookup, createTurnCredentials, iceServerLinks, isRemoteViewer, keepPublicCandidates,
+  pickIceUrls, viewerAddress,
+} from './turn.js';
 
 const log = {
   info: (...a) => console.log(new Date().toISOString(), 'INFO ', ...a),
@@ -185,6 +190,35 @@ function isSameOriginOrNonBrowser(req) {
 
 const WHEP_PREFIX = '/api/stream/whep';
 
+// Optional relay (Cloudflare TURN) for viewers who can't reach this server directly.
+const turnEnabled = Boolean(config.turn.keyId && config.turn.apiToken);
+const turnIceServers = turnEnabled ? createTurnCredentials(config.turn) : null;
+const publicIp = turnEnabled
+  ? createPublicIpLookup({ server: config.turn.stunServer, onError: (err) => log.warn(`Relay: public IP lookup failed: ${err.message}`) })
+  : null;
+
+/** Only viewers outside this server's network are offered the relay; the rest connect directly. */
+async function needsRelay(req) {
+  if (!turnEnabled) return false;
+  const localAddresses = Object.values(os.networkInterfaces()).flat().map((i) => i.address);
+  return isRemoteViewer(viewerAddress(req.headers, req.socket.remoteAddress), { publicIp: await publicIp(), localAddresses });
+}
+
+/** `Link` header entries offering the relay to a WHEP client ('' if unavailable). */
+let lastRelayError = null;
+async function relayLinks() {
+  if (!turnIceServers) return '';
+  try {
+    const links = iceServerLinks(pickIceUrls(await turnIceServers()));
+    lastRelayError = null;
+    return links;
+  } catch (err) {
+    if (err !== lastRelayError) log.warn(`Relay: ${err.message}`); // once per failure, not per viewer
+    lastRelayError = err;
+    return '';
+  }
+}
+
 async function proxyWhep(req, res, sessionPart) {
   const upstreamPath = `/${config.streamPath}/whep${sessionPart}`;
   const upstreamUrl = config.mediamtxWebrtcUrl + upstreamPath;
@@ -211,11 +245,20 @@ async function proxyWhep(req, res, sessionPart) {
     const prefix = `/${config.streamPath}/whep/`;
     out.location = resolved.startsWith(prefix) ? `${WHEP_PREFIX}/${resolved.slice(prefix.length)}` : WHEP_PREFIX;
   }
+  const relay = await needsRelay(req);
+  if (relay && (req.method === 'OPTIONS' || req.method === 'POST') && upstream.status < 300) {
+    const links = await relayLinks();
+    if (links) out.link = [out.link, links].filter(Boolean).join(', ');
+  }
   let answer = Buffer.from(await upstream.arrayBuffer());
   if (out['content-type']?.includes('application/sdp')) {
     // MediaMTX advertises its internal localhost ICE-TCP port; point browsers at the shared public port.
-    answer = Buffer.from(fixTcpCandidates(answer.toString('utf8'), config.iceTcpPort, config.port));
-    if (upstream.status === 201 && body) registerIceSession(body.toString('utf8'), answer.toString('utf8'));
+    let sdp = fixTcpCandidates(answer.toString('utf8'), config.iceTcpPort, config.port);
+    // The relay only lets this server through if the browser knows its public IP,
+    // and none of the server's private addresses are any use from outside.
+    if (relay && upstream.status === 201) sdp = keepPublicCandidates(addPublicCandidate(sdp, await publicIp(), config.port));
+    answer = Buffer.from(sdp);
+    if (upstream.status === 201 && body) registerIceSession(body.toString('utf8'), sdp);
   }
   res.writeHead(upstream.status, out);
   res.end(answer);
@@ -371,6 +414,15 @@ front.listen(config.port, config.host, () => {
   log.info(`rokuweb listening on http://${config.host}:${config.port}`);
   log.info(`Roku: ${config.rokuHost || 'auto-discover via SSDP'}`);
   log.info(`Auth: ${config.authPassword ? `basic auth (user "${config.authUser}")` : 'disabled'}`);
+  if (turnEnabled) {
+    log.info('Relay: Cloudflare TURN enabled');
+    if (!config.authPassword) log.warn('Relay: AUTH_PASSWORD is not set. Anyone who can open the page can use your TURN key\'s data allowance, so make sure something else (such as an access proxy) protects it');
+    // Check the key and the public IP lookup now, so problems show up in the startup log.
+    relayLinks().then((links) => { if (links) log.info('Relay: credentials OK'); });
+    publicIp().then((ip) => { if (ip) log.info(`Relay: public IP ${ip}`); });
+  } else if (config.turn.keyId || config.turn.apiToken) {
+    log.warn('Relay: set both TURN_KEY_ID and TURN_KEY_API_TOKEN to enable it');
+  }
   if (config.manageMedia) {
     log.info(`Video: ${c.videoDevice} ${c.inputFormat} ${c.videoSize}@${c.framerate} -> ${c.encoder} ${c.outputSize || c.videoSize} ${c.bitrate}`);
     log.info(`Audio: ${c.audioDevice || 'disabled'}`);

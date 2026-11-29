@@ -102,9 +102,32 @@ yours to add, and two things shape how:
 - **A proxy only carries the page and the remote buttons.** The video goes
   straight from the browser to port 8070 on the server (WebRTC), not through the
   proxy. Viewers outside your network need to reach that port, over a VPN into
-  your network or a forwarded port (TCP and UDP). With a forwarded port, set
-  `MTX_WEBRTCADDITIONALHOSTS` to the public IP or hostname, and set
-  `AUTH_PASSWORD`.
+  your network or a forwarded port (TCP and UDP), or use the relay below. With
+  a forwarded port, set `MTX_WEBRTCADDITIONALHOSTS` to the public IP or
+  hostname, and set `AUTH_PASSWORD`.
+
+### Relay (no port forwarding)
+
+rokuweb can send the video through [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/),
+a relay that both the server and the viewer connect out to. Together with a
+tunnel or reverse proxy for the page, that makes it watchable from anywhere
+without opening a port.
+
+1. In the Cloudflare dashboard, open **Realtime** and create a TURN key.
+2. Set `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` to its two values and restart.
+3. Protect the page, with `AUTH_PASSWORD` or a login in front of it (such as
+   Cloudflare Access): anyone who can open it can use the key's data allowance.
+
+The startup log shows `Relay: credentials OK`. Only viewers outside your network
+are sent through the relay; viewers at home still connect directly. The server
+tells them apart by the viewer's address, so a proxy or tunnel in front of the
+page has to pass it on (`CF-Connecting-IP` or `X-Forwarded-For`; Cloudflare
+Tunnel does).
+
+- Relayed video counts against the key's data allowance. 1080p at the default
+  bitrate is about 3 GB per hour; see Cloudflare's pricing for the free amount.
+- Viewers outside your network can see the server's public IP address, because the relay
+  only passes traffic from addresses the browser has been told about.
 
 ## Troubleshooting
 

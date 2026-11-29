@@ -28,6 +28,17 @@ export const config = {
   authUser: env.AUTH_USER || 'roku',
   authPassword: env.AUTH_PASSWORD || '',
 
+  // Optional video relay through Cloudflare Realtime TURN (see src/turn.js).
+  // Enabled when both the key ID and its API token are set.
+  turn: {
+    keyId: (env.TURN_KEY_ID || '').trim(),
+    apiToken: (env.TURN_KEY_API_TOKEN || '').trim(),
+    // Lifetime of the credentials browsers get; Cloudflare's maximum is 48 hours.
+    ttlSeconds: Math.min(int(env.TURN_CREDENTIAL_TTL, 86400), 172800),
+    // STUN server used to learn this server's public IP.
+    stunServer: env.TURN_STUN_SERVER || 'stun.cloudflare.com:3478',
+  },
+
   // Run MediaMTX and ffmpeg as child processes. Disable to run only the web app
   // (e.g. during development, or with an external media server).
   manageMedia: bool(env.MANAGE_MEDIA, true),

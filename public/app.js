@@ -187,13 +187,24 @@ function parseIceServers(res) {
   });
 }
 
-function waitForIce(peer, timeoutMs = 2000) {
+// The offer is sent in one piece, so wait for candidates first: until gathering
+// completes, or (when a relay is offered) shortly after the first relay
+// candidate, since the remaining relay URLs can take seconds to time out.
+function waitForIce(peer, { hasRelay = false, timeoutMs = hasRelay ? 4000 : 2000 } = {}) {
   if (peer.iceGatheringState === 'complete') return Promise.resolve();
   return new Promise((resolve) => {
     const t = setTimeout(resolve, timeoutMs);
     peer.addEventListener('icegatheringstatechange', () => {
       if (peer.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
     });
+    if (hasRelay) {
+      let seen = false;
+      peer.addEventListener('icecandidate', (e) => {
+        if (seen || !e.candidate || !/ typ relay/.test(e.candidate.candidate)) return;
+        seen = true;
+        setTimeout(() => { clearTimeout(t); resolve(); }, 150);
+      });
+    }
   });
 }
 
@@ -254,7 +265,7 @@ async function connect() {
     };
 
     await peer.setLocalDescription(await peer.createOffer());
-    await waitForIce(peer);
+    await waitForIce(peer, { hasRelay: iceServers.some((s) => s.username) });
 
     const res = await fetch(WHEP_URL, {
       method: 'POST',
