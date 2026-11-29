@@ -1,0 +1,16 @@
+{
+  "name": "rokuweb",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Watch and control a Roku from the browser via an HDMI capture card",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test"
+  }
+}

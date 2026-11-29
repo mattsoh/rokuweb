@@ -1,0 +1,51 @@
+# MediaMTX config for rokuweb.
+#
+# MediaMTX runs as a child process of the rokuweb app. Only the WebRTC media
+# port is reachable from the network: UDP on the same port number as the web
+# page (PORT, default 8070). TCP on that port is shared with the web page. Everything else (RTSP
+# ingest from ffmpeg, WHEP signalling, API) listens on localhost and is reached
+# through the app, which handles auth.
+#
+# Any key can be overridden with an env var in .env, e.g.
+#   MTX_WEBRTCADDITIONALHOSTS=203.0.113.10,roku.example.com
+
+logLevel: info
+
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: publish
+      - action: read
+      - action: api
+
+api: true
+apiAddress: 127.0.0.1:9997
+
+# Ingest from ffmpeg.
+rtsp: true
+rtspTransports: [tcp]
+rtspAddress: 127.0.0.1:8554
+
+rtmp: false
+hls: false
+srt: false
+moq: false
+
+# WebRTC delivery to browsers (signalling goes through the app at /api/stream/whep).
+webrtc: true
+webrtcAddress: 127.0.0.1:8889
+# The app sets this to the web port (MTX_WEBRTCLOCALUDPADDRESS=:$PORT).
+webrtcLocalUDPAddress: :8070
+# WebRTC over TCP (fallback for networks that block UDP). Listens on localhost only;
+# the app forwards TCP connections on PORT here, so the public port is still PORT.
+webrtcLocalTCPAddress: 127.0.0.1:8188
+webrtcIPsFromInterfaces: true
+webrtcAdditionalHosts: []
+webrtcICEServers2: []
+
+paths:
+  roku:
+    source: publisher

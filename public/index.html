@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Roku Web Remote</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app" id="app" data-remote="closed">
+    <!-- Video fills the window. It's display-only: no clicks, focus or context menu. -->
+    <main class="stage" id="stage">
+      <video id="video" autoplay playsinline muted disablepictureinpicture disableremoteplayback
+             tabindex="-1" aria-label="Roku screen"></video>
+      <div class="overlay" id="overlay">
+        <div class="spinner"></div>
+        <p id="overlay-text">Connecting…</p>
+      </div>
+    </main>
+
+    <!-- Top bar; fades out when the mouse is idle. -->
+    <header class="hud" id="hud">
+      <div class="brand">
+        <img src="/icon.svg" alt="" width="20" height="20">
+        <span id="device-name">Roku</span>
+        <span class="chip" id="chip-roku" data-state="pending" title="Roku control connection"><i></i><span>Remote</span></span>
+        <span class="chip" id="chip-stream" data-state="pending" title="Video stream"><i></i><span>Video</span></span>
+      </div>
+      <div class="hud-actions">
+        <span class="latency" id="latency" title="Round-trip time of the last remote command"></span>
+        <button class="hud-btn" id="btn-unmute" title="Unmute (M)">🔇 <span>Unmute</span></button>
+        <button class="hud-btn" id="btn-reconnect" title="Reconnect video" aria-label="Reconnect video">⟳</button>
+        <button class="hud-btn" id="btn-fullscreen" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>
+        <button class="hud-btn primary" id="btn-remote" title="Show remote (R)" aria-controls="remote" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9" r="2.2" fill="currentColor"/><path d="M10 15h4M10 18h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Remote</span>
+        </button>
+      </div>
+    </header>
+
+    <aside class="remote" id="remote" aria-label="Roku remote">
+      <div class="remote-head">
+        <span>Remote</span>
+        <button id="btn-shortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" aria-expanded="false" aria-controls="shortcuts">?</button>
+        <button id="btn-remote-close" title="Hide remote (R)" aria-label="Hide remote">✕</button>
+      </div>
+
+      <div class="shortcuts" id="shortcuts" hidden>
+        <dl>
+          <dt>Arrows</dt><dd>Move</dd>
+          <dt>Enter</dt><dd>OK</dd>
+          <dt>Backspace / Esc</dt><dd>Back</dd>
+          <dt>H</dt><dd>Home</dd>
+          <dt>Space</dt><dd>Play / Pause</dd>
+          <dt>, &nbsp;.</dt><dd>Rewind / Forward</dd>
+          <dt>I</dt><dd>Instant replay</dd>
+          <dt>*</dt><dd>Options</dd>
+          <dt>S</dt><dd>Search</dd>
+          <dt>R</dt><dd>Show / hide remote</dd>
+          <dt>F</dt><dd>Fullscreen</dd>
+          <dt>M</dt><dd>Mute / unmute</dd>
+        </dl>
+      </div>
+
+      <p class="notice" id="ecp-notice" hidden>
+        This Roku only allows limited network control, so buttons won't work yet. With the physical remote, go to
+        <b>Settings › System › Advanced system settings › Control by mobile apps › Network access</b>
+        and choose <b>Default</b> or <b>Permissive</b>.
+      </p>
+
+      <div class="row three">
+        <button data-key="Back" title="Back (Backspace / Esc)">↩ <small>Back</small></button>
+        <button data-key="Home" title="Home (H)">⌂ <small>Home</small></button>
+        <button data-key="Search" title="Search (S)">⌕ <small>Search</small></button>
+      </div>
+
+      <div class="dpad">
+        <button data-key="Up" data-repeat class="up" aria-label="Up">▲</button>
+        <button data-key="Left" data-repeat class="left" aria-label="Left">◀</button>
+        <button data-key="Select" class="ok" aria-label="OK">OK</button>
+        <button data-key="Right" data-repeat class="right" aria-label="Right">▶</button>
+        <button data-key="Down" data-repeat class="down" aria-label="Down">▼</button>
+      </div>
+
+      <div class="row three">
+        <button data-key="Rev" title="Rewind (,)" aria-label="Rewind">⏪</button>
+        <button data-key="Play" title="Play / Pause (Space)" aria-label="Play / Pause">⏯</button>
+        <button data-key="Fwd" title="Fast forward (.)" aria-label="Fast forward">⏩</button>
+      </div>
+
+      <div class="row two">
+        <button data-key="InstantReplay" title="Instant replay (I)">↺ <small>Replay</small></button>
+        <button data-key="Info" title="Options (*)">✱ <small>Options</small></button>
+      </div>
+
+      <input class="typer" id="typer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="Type here to type on the Roku" aria-label="Type on the Roku">
+
+      <section class="apps">
+        <h2>Apps</h2>
+        <div class="app-grid" id="app-grid"><p class="muted">Loading…</p></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

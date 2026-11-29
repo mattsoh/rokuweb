@@ -1,0 +1,302 @@
+:root {
+  --bg: #000;
+  --panel: rgba(23, 19, 31, 0.94);
+  --panel-2: #211b2c;
+  --border: #2e2640;
+  --text: #ece8f4;
+  --muted: #9a92ab;
+  --accent: #6c3ce0;
+  --accent-2: #8a63f0;
+  --ok: #3ccf7a;
+  --warn: #f0b13c;
+  --bad: #f0506e;
+  --remote-w: 300px;
+  /* Phone bottom sheet: everything below a full-width 16:9 video (at least half the screen). */
+  --sheet-h: max(50dvh, calc(100dvh - 56.25vw));
+  --ease: 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The page never scrolls: everything is pinned to the window. */
+.app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* ---------- video stage: fills the window, display-only ---------- */
+.stage {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none; /* no panning, pull-to-refresh or zooming on the video */
+  transition: right var(--ease), bottom var(--ease);
+}
+.stage video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  pointer-events: none; /* not clickable, focusable or draggable */
+  outline: none;
+}
+.app[data-idle] .stage { cursor: none; }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  pointer-events: none;
+  transition: opacity .2s;
+}
+.overlay[hidden] { display: flex; opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
+.overlay[hidden] .spinner { animation: none; }
+.overlay p { max-width: 520px; margin: 0; }
+.spinner {
+  width: 32px; height: 32px; border-radius: 50%;
+  border: 3px solid var(--border); border-top-color: var(--accent-2);
+  animation: spin 1s linear infinite;
+}
+.overlay[data-static] .spinner { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- top bar (auto-hides) ---------- */
+.hud {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px 28px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  background: linear-gradient(rgba(0, 0, 0, .75), rgba(0, 0, 0, 0));
+  transition: opacity .3s, right var(--ease);
+  z-index: 2;
+}
+.app[data-idle] .hud { opacity: 0; pointer-events: none; }
+
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 600; }
+.brand #device-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 2px 9px; border-radius: 999px;
+  background: rgba(0, 0, 0, .45); border: 1px solid rgba(255, 255, 255, .12);
+  font-size: 12px; font-weight: 400; color: var(--muted);
+}
+.chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.chip[data-state="ok"] i { background: var(--ok); }
+.chip[data-state="warn"] i { background: var(--warn); }
+.chip[data-state="bad"] i { background: var(--bad); }
+
+.hud-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.hud-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 34px; padding: 6px 12px;
+  background: rgba(0, 0, 0, .45);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 10px;
+}
+.hud-btn:hover { background: rgba(255, 255, 255, .12); }
+.hud-btn.primary { background: var(--accent); border-color: var(--accent); }
+.hud-btn.primary:hover { background: var(--accent-2); }
+.app[data-remote="open"] #btn-remote { display: none; }
+.latency { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---------- remote panel: docked right on wide screens ---------- */
+/* When hidden it is removed from the layout entirely (not just moved off-screen),
+   so there's nothing to scroll to. Sizes scale with the window height so the whole
+   remote fits; only the app grid scrolls, and only if the window is very short. */
+.remote {
+  --gap: clamp(6px, 1.3vh, 12px);
+  --btn-h: clamp(30px, 4.6vh, 40px);
+  --dpad: clamp(120px, 22vh, 184px);
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: var(--remote-w);
+  display: none;
+  flex-direction: column; gap: var(--gap);
+  padding: 12px 16px 14px;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  overflow: hidden;
+  z-index: 3;
+}
+.app[data-remote="open"] .remote {
+  display: flex;
+  animation: slide-in-right var(--ease);
+}
+.remote > * { flex-shrink: 0; }
+@keyframes slide-in-right { from { transform: translateX(100%); } }
+@keyframes slide-in-up { from { transform: translateY(100%); } }
+.app[data-remote="open"] .stage,
+.app[data-remote="open"] .hud { right: var(--remote-w); }
+
+.remote-head {
+  display: flex; align-items: center; gap: 8px;
+  font-weight: 600;
+}
+.remote-head span { flex: 1; }
+.remote .remote-head button {
+  width: 28px; height: 28px; padding: 0; border-radius: 8px;
+  background: transparent; border: 1px solid var(--border); color: var(--muted);
+  font-size: 13px;
+}
+.remote .remote-head button:hover { color: var(--text); background: var(--panel-2); }
+
+.remote .row button {
+  min-height: var(--btn-h);
+  padding: 0 4px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 16px;
+  touch-action: manipulation;
+  user-select: none;
+  transition: background .08s, transform .08s;
+}
+.remote .row button small { font-size: 12px; color: var(--muted); }
+.remote .row button:hover { background: #2a2338; }
+.remote button:active, .remote button.pressed { background: var(--accent) !important; transform: scale(.95); }
+
+.notice {
+  margin: 0; padding: 8px 10px; font-size: 12px;
+  background: #2b2412; border: 1px solid var(--warn); border-radius: 10px;
+}
+.notice[hidden] { display: none; }
+
+.row { display: grid; gap: 6px; }
+.row.three { grid-template-columns: repeat(3, 1fr); }
+.row.two { grid-template-columns: repeat(2, 1fr); }
+
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-areas: ". up ." "left ok right" ". down .";
+  width: var(--dpad);
+  height: var(--dpad);
+  margin: 0 auto;
+  padding: calc(var(--dpad) * .05);
+  background: var(--accent);
+  border-radius: 50%;
+}
+.dpad button {
+  background: transparent; border: none; border-radius: 50%;
+  color: #fff; font-size: calc(var(--dpad) * .09);
+  touch-action: manipulation; user-select: none;
+  transition: background .08s, transform .08s;
+}
+.dpad button:hover { background: rgba(255, 255, 255, .1); }
+.dpad .up { grid-area: up; }
+.dpad .down { grid-area: down; }
+.dpad .left { grid-area: left; }
+.dpad .right { grid-area: right; }
+.dpad .ok { grid-area: ok; background: var(--accent-2); font-weight: 700; font-size: calc(var(--dpad) * .085); }
+
+.typer {
+  width: 100%;
+  min-height: var(--btn-h);
+  background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 6px 10px; font: inherit; font-size: 14px;
+}
+.typer:focus { outline: 2px solid var(--accent-2); outline-offset: -1px; }
+
+/* Apps take whatever height is left, and scroll only if they must. */
+.apps {
+  flex: 1 1 auto !important;
+  min-height: 0;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.apps h2 { margin: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
+.app-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.app-grid button {
+  padding: 0; aspect-ratio: 290 / 218; overflow: hidden;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+  font-size: 10px;
+}
+.app-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.muted { color: var(--muted); font-size: 12px; margin: 0; grid-column: 1 / -1; }
+
+/* Keyboard shortcuts card, toggled by the ? button. */
+.shortcuts {
+  position: absolute;
+  top: 48px; left: 12px; right: 12px;
+  padding: 12px 14px;
+  background: #0f0c15; border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+  z-index: 1;
+}
+.shortcuts[hidden] { display: none; }
+.shortcuts dl {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 12px;
+  margin: 0; font-size: 12px;
+}
+.shortcuts dt { color: var(--text); font-family: ui-monospace, monospace; }
+.shortcuts dd { margin: 0; color: var(--muted); }
+
+/* ---------- narrow / portrait: remote is a bottom sheet under the video ---------- */
+@media (max-width: 820px) {
+  .remote {
+    top: auto; left: 0;
+    width: auto;
+    height: var(--sheet-h);
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+    border-left: none;
+    border-top: 1px solid var(--border);
+    border-radius: 18px 18px 0 0;
+    --btn-h: clamp(32px, 5vh, 42px);
+    --dpad: clamp(120px, 21vh, 190px);
+  }
+  .app[data-remote="open"] .remote { animation-name: slide-in-up; }
+  .app[data-remote="open"] .stage { right: 0; bottom: var(--sheet-h); }
+  .app[data-remote="open"] .hud { right: 0; }
+  .hud-btn span, .latency { display: none; }
+  .chip span { display: none; }
+  .chip { padding: 5px; }
+  .app-grid { grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); }
+  /* Don't stretch the controls across a wide tablet sheet. */
+  .remote > :not(.apps) { width: 100%; max-width: 460px; margin-inline: auto; }
+  .remote > .dpad { width: var(--dpad); }
+}
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+  max-width: min(520px, calc(100vw - 32px));
+  background: #2b1520; border: 1px solid var(--bad); color: var(--text);
+  padding: 10px 14px; border-radius: 12px; font-size: 14px;
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+  z-index: 10;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }

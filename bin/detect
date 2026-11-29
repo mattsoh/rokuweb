@@ -1,0 +1,56 @@
+#!/bin/sh
+# List capture-card video devices, their formats, and ALSA capture devices.
+#   docker compose run --rm rokuweb detect           # full details
+#   docker compose run --rm rokuweb detect --brief   # one line per format (logged at startup)
+
+# USB capture cards show up under /dev/v4l/by-id; skip SoC codec/ISP nodes.
+devs=$(ls /dev/v4l/by-id/* 2>/dev/null)
+[ -n "$devs" ] || devs=$(ls /dev/video* 2>/dev/null)
+
+# ALSA capture devices as hw:CARD=<name>,DEV=<n>, from `arecord -l`
+# ("card 3: U0x345f0x2109 [USB Device ...], device 0: USB Audio [...]").
+alsa_names() {
+  arecord -l 2>/dev/null | sed -n 's/^card [0-9]*: \([^ ]*\) .*, device \([0-9]*\):.*/hw:CARD=\1,DEV=\2/p'
+}
+
+if [ "$1" = "--brief" ]; then
+  echo "VIDEO_DEVICE candidates (with VIDEO_INPUT_FORMAT: VIDEO_SIZE@FRAMERATE):"
+  found=
+  for dev in $devs; do
+    fmts=$(v4l2-ctl -d "$dev" --list-formats-ext 2>/dev/null | awk '
+      /\[[0-9]+\]:/ { if (line) print line; f = $2; gsub(/\047/, "", f)
+                      f = (f == "MJPG") ? "mjpeg" : (f == "YUYV") ? "yuyv422" : tolower(f)
+                      line = "    " f ":"; first = 1; next }
+      /Size:/       { sep = (first ? " " : ", ") $3 "@"; first = 0; next }
+      /Interval:/   { fps = $4; gsub(/\(|\.0+$/, "", fps); line = line sep fps; sep = "/" ; next }
+      END           { if (line) print line }')
+    [ -n "$fmts" ] || continue
+    found=1
+    echo "  $dev"
+    echo "$fmts"
+  done
+  [ -n "$found" ] || echo "  (none found: is the capture card plugged in?)"
+  echo "AUDIO_DEVICE candidates:"
+  alsa_names | sed 's/^/  /' | grep . || echo "  (none found)"
+  exit 0
+fi
+
+echo "=== Video devices ==="
+v4l2-ctl --list-devices 2>/dev/null || echo "(none found)"
+
+for dev in $devs; do
+  if v4l2-ctl -d "$dev" --list-formats-ext 2>/dev/null | grep -q "\["; then
+    echo
+    echo "--- $dev ---"
+    v4l2-ctl -d "$dev" --list-formats-ext 2>/dev/null
+  fi
+done
+
+echo
+echo "=== Stable video paths (use these for VIDEO_DEVICE) ==="
+ls -l /dev/v4l/by-id/ 2>/dev/null || echo "(none)"
+
+echo
+echo "=== Audio capture devices (use hw:CARD=<name>,DEV=<n> for AUDIO_DEVICE) ==="
+arecord -l 2>/dev/null || echo "(none found)"
+alsa_names

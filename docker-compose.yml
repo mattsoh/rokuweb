@@ -1,0 +1,33 @@
+# rokuweb: watch and control a Roku from the browser.
+#
+#   cp .env.example .env      # then edit
+#   docker compose up -d --build
+#
+# Host networking is needed for SSDP discovery of the Roku and so WebRTC can
+# advertise the host's real IPs. That means a Linux host (which you need anyway
+# for the capture card).
+
+name: rokuweb
+
+services:
+  rokuweb:
+    build: .
+    image: ${IMAGE:-rokuweb}:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - path: .env
+        required: false
+    # Mount /dev and allow video (81), sound (116) and GPU (226) devices, so the
+    # capture card can be unplugged/replugged without recreating the container.
+    volumes:
+      - /dev:/dev
+    device_cgroup_rules:
+      - "c 81:* rmw"
+      - "c 116:* rmw"
+      - "c 226:* rmw"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
