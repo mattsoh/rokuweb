@@ -11,7 +11,8 @@ Roku stick ──HDMI──▶ capture card ──USB──▶ server ──▶ 
 
 ## Requirements
 
-- A Linux server with Docker (a Raspberry Pi 4 works well)
+- A Linux server with Docker (a Raspberry Pi 4 works well). rokuweb has to run
+  on this machine, the one the capture card is plugged into
 - A USB HDMI capture card
 - The Roku on the same network as the server, with
   *Settings → System → Advanced system settings → Control by mobile apps → Network access* set to **Default**
@@ -83,16 +84,34 @@ curl -X POST http://server:8070/api/launch/12      # app id from /api/apps
 curl http://server:8070/api/status
 ```
 
-## Port
+## Network
 
-Everything uses port **8070**: the web page and API over TCP, and the video over
-UDP (falling back to TCP on the same port if UDP is blocked). Open it for both
-TCP and UDP. If viewers connect to the server through a
-different address than its LAN IP, add that address to
-`MTX_WEBRTCADDITIONALHOSTS` in `.env`.
+rokuweb runs on the server's own network (`network_mode: host`) and serves
+everything on port **8070** of that machine: the web page and API over TCP, and
+the video over UDP (falling back to TCP on the same port if UDP is blocked).
+On your home network that is all you need.
+
+It does not set up domains, HTTPS or access from outside your network. Those are
+yours to add, and two things shape how:
+
+- **It can't join a platform's proxy network.** Host networking and Docker
+  networks are mutually exclusive, so a platform's "add a domain" feature
+  (Dokploy, Coolify, ...) fails with `mutually exclusive network_mode and
+  networks`. Deploy it with `docker-compose.yml` as it is, and point your own
+  reverse proxy at `http://<server-ip>:8070` if you want a domain or HTTPS.
+- **A proxy only carries the page and the remote buttons.** The video goes
+  straight from the browser to port 8070 on the server (WebRTC), not through the
+  proxy. Viewers outside your network need to reach that port, over a VPN into
+  your network or a forwarded port (TCP and UDP). With a forwarded port, set
+  `MTX_WEBRTCADDITIONALHOSTS` to the public IP or hostname, and set
+  `AUTH_PASSWORD`.
 
 ## Troubleshooting
 
 - **Buttons return 403**: the Roku's Network access setting isn't Default (see Requirements).
 - **No video**: check `make logs`; the video size or frame rate is usually one the card doesn't support.
+- **"Waiting for capture card" although it is plugged in**: the container can't see the server's devices.
+  It was started without the `/dev` mount and device rules from `docker-compose.yml`, for example by a
+  platform that built only the `Dockerfile`.
+- **Page loads but the video never connects**: the browser can't reach port 8070 on the server (see Network).
 - **Black screen in some apps**: those apps require HDCP, which capture cards don't support.
