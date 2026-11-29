@@ -276,17 +276,25 @@ route('GET', /^\/api\/active-app$/, async () => ({ app: await roku.activeApp() }
 route('GET', /^\/api\/apps\/([\w.-]+)\/icon$/, async (req, res, [id]) => {
   const upstream = await roku.icon(id);
   res.writeHead(200, {
-    'content-type': upstream.headers.get('content-type') || 'image/png',
-    'cache-control': 'public, max-age=86400',
+    'content-type': /^image\/(png|jpeg|gif|webp)$/.exec(upstream.headers.get('content-type') ?? '')?.[0] ?? 'image/png',
+    'cache-control': 'private, max-age=86400',
   });
   Readable.fromWeb(upstream.body).pipe(res);
 });
+
+function decodeKey(key) {
+  try {
+    return decodeURIComponent(key);
+  } catch {
+    throw new HttpError(400, 'Invalid key encoding');
+  }
+}
 
 for (const action of ['keypress', 'keydown', 'keyup']) {
   route('POST', new RegExp(`^/api/${action}/([^/]+)$`), async (req, res, [key]) => ({
     ok: true,
     action,
-    key: await roku[action](decodeURIComponent(key)),
+    key: await roku[action](decodeKey(key)),
   }));
 }
 
@@ -339,6 +347,8 @@ async function handle(req, res) {
 
 const server = http.createServer((req, res) => {
   const started = Date.now();
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('referrer-policy', 'no-referrer');
   handle(req, res)
     .catch((err) => {
       const status = err instanceof HttpError || err instanceof RokuError ? err.status : 500;

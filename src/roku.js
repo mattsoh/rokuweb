@@ -61,6 +61,19 @@ export function parseFlatXml(xml) {
   return out;
 }
 
+/**
+ * The base URL from an SSDP reply, or null. Any device on the LAN can answer, so
+ * only accept plain http URLs that point back at the address the reply came from.
+ */
+export function ssdpLocation(reply, senderAddress) {
+  const loc = /^location:\s*(\S+)/im.exec(reply);
+  if (!loc) return null;
+  let url;
+  try { url = new URL(loc[1]); } catch { return null; }
+  if (url.protocol !== 'http:' || url.hostname !== senderAddress) return null;
+  return url.origin;
+}
+
 /** Find Rokus on the LAN via SSDP. Resolves to a list of base URLs. */
 export function discover({ timeoutMs = 3000 } = {}) {
   return new Promise((resolve) => {
@@ -77,9 +90,9 @@ export function discover({ timeoutMs = 3000 } = {}) {
       try { socket.close(); } catch { /* already closed */ }
       resolve([...found]);
     };
-    socket.on('message', (buf) => {
-      const loc = /^location:\s*(\S+)/im.exec(buf.toString());
-      if (loc) found.add(loc[1].replace(/\/$/, ''));
+    socket.on('message', (buf, rinfo) => {
+      const base = ssdpLocation(buf.toString(), rinfo.address);
+      if (base) found.add(base);
     });
     socket.on('error', done);
     socket.bind(() => {

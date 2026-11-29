@@ -45,6 +45,12 @@ export function createSharedPortServer(httpServer, iceTcpTarget) {
 // ICE credentials per session, learned from the WHEP offer/answer, keyed by MediaMTX's ufrag.
 const sessions = new Map();
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const MAX_SESSIONS = 500;
+
+// Forwarded connections aren't behind HTTP auth, so bound what they can hold open.
+const MAX_ICE_TCP_CONNECTIONS = 64;
+const ICE_TCP_IDLE_MS = 60_000; // live sessions send ICE keepalives every few seconds
+let iceTcpConnections = 0;
 
 /** Remember a session's ICE passwords so forwarded STUN responses can be re-signed. */
 export function registerIceSession(offerSdp, answerSdp) {
@@ -54,6 +60,7 @@ export function registerIceSession(offerSdp, answerSdp) {
   if (!serverUfrag || !serverPwd) return;
   const now = Date.now();
   for (const [k, v] of sessions) if (v.expires < now) sessions.delete(k);
+  while (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value); // oldest first
   sessions.set(serverUfrag, { serverPwd, clientPwd: attr(offerSdp, 'ice-pwd'), expires: now + SESSION_TTL_MS });
 }
 
@@ -63,11 +70,17 @@ export function registerIceSession(offerSdp, answerSdp) {
  * its real address, and MediaMTX is told its own listener address.
  */
 function forwardIceTcp(socket, firstChunk, target) {
+  if (iceTcpConnections >= MAX_ICE_TCP_CONNECTIONS) return socket.destroy();
+  iceTcpConnections++;
   const upstream = net.connect(target.port, target.host);
   upstream.setNoDelay(true);
   upstream.on('error', () => socket.destroy());
   upstream.on('close', () => socket.destroy());
-  socket.on('close', () => upstream.destroy());
+  socket.on('close', () => {
+    iceTcpConnections--;
+    upstream.destroy();
+  });
+  socket.setTimeout(ICE_TCP_IDLE_MS, () => socket.destroy());
 
   let creds = null;
   const fromClient = new FrameReader((pkt) => {

@@ -83,3 +83,13 @@ test('403 explains how to enable network control', async () => {
     mode = 'ok';
   }
 });
+
+test('SSDP replies must point back at the device that sent them', async () => {
+  const { ssdpLocation } = await import('../src/roku.js');
+  const reply = (loc) => `HTTP/1.1 200 OK\r\nST: roku:ecp\r\nLOCATION: ${loc}\r\n\r\n`;
+  assert.equal(ssdpLocation(reply('http://192.0.2.5:8060/'), '192.0.2.5'), 'http://192.0.2.5:8060');
+  assert.equal(ssdpLocation(reply('http://127.0.0.1:9997/'), '192.0.2.5'), null); // points elsewhere
+  assert.equal(ssdpLocation(reply('https://192.0.2.5:8060/'), '192.0.2.5'), null);
+  assert.equal(ssdpLocation(reply('http://192.0.2.5:8060/evil/path'), '192.0.2.5'), 'http://192.0.2.5:8060');
+  assert.equal(ssdpLocation(reply('not a url'), '192.0.2.5'), null);
+});
